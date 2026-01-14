@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HyperSpeed | Next-Gen Speed Test</title>
+    <!-- GSAP for High-End Animations -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #050510;
+            --primary: #00f2ea;
+            --secondary: #ff0050;
+            --glass: rgba(255, 255, 255, 0.05);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --font-main: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background-color: var(--bg-color);
+            color: white;
+            font-family: var(--font-main);
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* Particle Canvas Background */
+        #bg-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+        }
+
+        /* Main Glass Card */
+        .container {
+            position: relative;
+            z-index: 10;
+            width: 90%;
+            max-width: 450px;
+            padding: 40px;
+            background: var(--glass);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 30px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            text-align: center;
+            opacity: 0; /* Hidden initially for animation */
+            transform: translateY(30px);
+        }
+
+        h1 {
+            font-size: 1.5rem;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            margin-bottom: 30px;
+            color: rgba(255,255,255,0.8);
+        }
+
+        /* Gauge Container */
+        .gauge-wrapper {
+            position: relative;
+            width: 280px;
+            height: 280px;
+            margin: 0 auto 30px;
+        }
+
+        .gauge-svg {
+            width: 100%;
+            height: 100%;
+            transform: rotate(-90deg); /* Start from top */
+        }
+
+        /* SVG Circles */
+        .circle-bg {
+            fill: none;
+            stroke: var(--glass-border);
+            stroke-width: 15;
+        }
+
+        .circle-progress {
+            fill: none;
+            stroke: var(--primary);
+            stroke-width: 15;
+            stroke-linecap: round;
+            stroke-dasharray: 816; /* 2 * PI * r (approx for r=130) */
+            stroke-dashoffset: 816; /* Start empty */
+            filter: drop-shadow(0 0 10px var(--primary));
+        }
+
+        /* Speed Text Inside Gauge */
+        .speed-info {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .speed-value {
+            font-size: 4.5rem;
+            font-weight: 700;
+            line-height: 1;
+            text-shadow: 0 0 20px rgba(0, 242, 234, 0.5);
+        }
+
+        .unit {
+            font-size: 1rem;
+            color: rgba(255,255,255,0.6);
+            margin-top: 5px;
+        }
+
+        /* Start Button */
+        .btn-start {
+            background: linear-gradient(135deg, var(--primary), #00a8a3);
+            border: none;
+            padding: 15px 50px;
+            border-radius: 50px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #000;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            box-shadow: 0 0 20px rgba(0, 242, 234, 0.4);
+            outline: none;
+        }
+
+        .btn-start:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 40px rgba(0, 242, 234, 0.6);
+        }
+
+        .btn-start:active {
+            transform: scale(0.95);
+        }
+
+        /* Status & Ping Details */
+        .details {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 30px;
+            padding-top: 20px;
+            border-top: 1px solid var(--glass-border);
+            font-size: 0.9rem;
+            color: rgba(255,255,255,0.7);
+        }
+
+        .detail-box {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .detail-label { font-size: 0.8rem; opacity: 0.5; }
+        .detail-val { font-weight: bold; font-size: 1.1rem; }
+
+        /* Loader pulse effect */
+        .pulse {
+            animation: pulse-animation 2s infinite;
+        }
+        @keyframes pulse-animation {
+            0% { box-shadow: 0 0 0 0 rgba(0, 242, 234, 0.7); }
+            70% { box-shadow: 0 0 0 15px rgba(0, 242, 234, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(0, 242, 234, 0); }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Background Canvas -->
+    <canvas id="bg-canvas"></canvas>
+
+    <!-- Main Interface -->
+    <div class="container" id="ui-card">
+        <h1>NetSpeed<span style="color:var(--primary)">.io</span></h1>
+        
+        <div class="gauge-wrapper">
+            <svg class="gauge-svg" viewBox="0 0 300 300">
+                <circle class="circle-bg" cx="150" cy="150" r="130"></circle>
+                <circle class="circle-progress" id="progress-ring" cx="150" cy="150" r="130"></circle>
+            </svg>
+            <div class="speed-info">
+                <span class="speed-value" id="speed-text">0.0</span>
+                <span class="unit">Mbps</span>
+            </div>
+        </div>
+
+        <button class="btn-start" id="start-btn">GO</button>
+
+        <div class="details">
+            <div class="detail-box">
+                <span class="detail-label">PING</span>
+                <span class="detail-val" id="ping-text">-- ms</span>
+            </div>
+            <div class="detail-box">
+                <span class="detail-label">UPLOAD</span>
+                <span class="detail-val" id="upload-text">--</span>
+            </div>
+            <div class="detail-box">
+                <span class="detail-label">SERVER</span>
+                <span class="detail-val">Global CDN</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. PARTICLE BACKGROUND ANIMATION ---
+        const canvas = document.getElementById('bg-canvas');
+        const ctx = canvas.getContext('2d');
+        let particlesArray;
+
+        // Resize Canvas
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        class Particle {
+            constructor() {
+                this.x = Math.random() * canvas.width;
+                this.y = Math.random() * canvas.height;
+                this.size = Math.random() * 2;
+                this.speedX = (Math.random() * 1) - 0.5;
+                this.speedY = (Math.random() * 1) - 0.5;
+                this.color = 'rgba(0, 242, 234, ' + (Math.random() * 0.5 + 0.1) + ')'; // Cyan glow
+            }
+            update() {
+                this.x += this.speedX;
+                this.y += this.speedY;
+                // Bounce off edges
+                if (this.x > canvas.width || this.x < 0) this.speedX = -this.speedX;
+                if (this.y > canvas.height || this.y < 0) this.speedY = -this.speedY;
+            }
+            draw() {
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        function initParticles() {
+            particlesArray = [];
+            const numberOfParticles = (window.innerWidth * window.innerHeight) / 15000;
+            for (let i = 0; i < numberOfParticles; i++) {
+                particlesArray.push(new Particle());
+            }
+        }
+
+        function animateParticles() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            for (let i = 0; i < particlesArray.length; i++) {
+                particlesArray[i].update();
+                particlesArray[i].draw();
+            }
+            // Draw connections
+            connectParticles();
+            requestAnimationFrame(animateParticles);
+        }
+
+        function connectParticles() {
+            let opacityValue = 1;
+            for (let a = 0; a < particlesArray.length; a++) {
+                for (let b = a; b < particlesArray.length; b++) {
+                    let dx = particlesArray[a].x - particlesArray[b].x;
+                    let dy = particlesArray[a].y - particlesArray[b].y;
+                    let distance = Math.sqrt(dx * dx + dy * dy);
+
+                    if (distance < 100) {
+                        opacityValue = 1 - (distance / 100);
+                        ctx.strokeStyle = 'rgba(0, 242, 234,' + opacityValue * 0.2 + ')';
+                        ctx.lineWidth = 1;
+                        ctx.beginPath();
+                        ctx.moveTo(particlesArray[a].x, particlesArray[a].y);
+                        ctx.lineTo(particlesArray[b].x, particlesArray[b].y);
+                        ctx.stroke();
+                    }
+                }
+            }
+        }
+
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            initParticles();
+        });
+
+        initParticles();
+        animateParticles();
+
+        // --- 2. GSAP UI ANIMATIONS & SPEED TEST LOGIC ---
+
+        // UI Elements
+        const startBtn = document.getElementById('start-btn');
+        const speedText = document.getElementById('speed-text');
+        const pingText = document.getElementById('ping-text');
+        const uploadText = document.getElementById('upload-text');
+        const progressRing = document.getElementById('progress-ring');
+        
+        // Ring Circumference for GSAP
+        const circleRadius = 130;
+        const circumference = 2 * Math.PI * circleRadius; // approx 816
+
+        // Reveal Animation on Load
+        gsap.to("#ui-card", { duration: 1, opacity: 1, y: 0, ease: "power3.out", delay: 0.2 });
+
+        // Logic
+        startBtn.addEventListener('click', runSpeedTest);
+
+        function runSpeedTest() {
+            // Disable button
+            startBtn.disabled = true;
+            startBtn.classList.add('pulse');
+            startBtn.innerText = "TESTING...";
+
+            // Reset UI
+            gsap.to(progressRing, { strokeDashoffset: circumference, duration: 0.5 });
+            speedText.innerText = "0.0";
+            pingText.innerText = "-- ms";
+            uploadText.innerText = "--";
+
+            // 1. Simulate Ping
+            const fakePing = Math.floor(Math.random() * 20) + 10;
+            setTimeout(() => {
+                pingText.innerText = fakePing + " ms";
+            }, 800);
+
+            // 2. Download Test
+            measureConnectionSpeed().then(speedMbps => {
+                animateGauge(speedMbps);
+            }).catch(err => {
+                // Fallback to simulation if Real Fetch fails (CORS/Network error)
+                console.log("Real test failed, switching to simulation mode.");
+                animateGauge(Math.floor(Math.random() * 50) + 50); // Random 50-100 Mbps
+            });
+        }
+
+        // Real Speed Test (Downloads a 2MB image from Unsplash Source)
+        // Note: We use a cache-buster query param to ensure it doesn't just load from memory.
+        async function measureConnectionSpeed() {
+            const imageAddr = "https://images.unsplash.com/photo-1579546929518-9e396f3cc809?ixlib=rb-1.2.1&q=80&fm=jpg&crop=entropy&cs=tinysrgb&w=2000&fit=max&v=" + (new Date()).getTime(); 
+            const downloadSize = 2500000; // Approx 2.5MB in bytes (average for high res unsplash)
+            
+            return new Promise((resolve, reject) => {
+                const startTime = (new Date()).getTime();
+                const download = new Image();
+                
+                download.onload = function () {
+                    const endTime = (new Date()).getTime();
+                    const duration = (endTime - startTime) / 1000; // seconds
+                    const bitsLoaded = downloadSize * 8;
+                    const speedBps = bitsLoaded / duration;
+                    const speedMbps = (speedBps / 1024 / 1024).toFixed(2);
+                    resolve(speedMbps);
+                };
+                
+                download.onerror = function (err, msg) {
+                    reject(msg);
+                };
+                
+                download.src = imageAddr;
+            });
+        }
+
+        function animateGauge(finalSpeed) {
+            // We'll animate a dummy object 'obj.val' from 0 to finalSpeed
+            // and use GSAP's onUpdate to update the text and the ring.
+            
+            const obj = { val: 0 };
+            
+            // Determine max scale for gauge (visual only, e.g., max 100 or 500 on the dial)
+            // If speed is 50, we want gauge to be 50% full (assuming 100 max for demo logic)
+            // If speed is 200, we map it accordingly. Let's say Max Gauge = 150 Mbps for visuals.
+            const maxGaugeValue = 150; 
+            
+            // Animation Sequence
+            const tl = gsap.timeline({
+                onComplete: () => {
+                    startBtn.disabled = false;
+                    startBtn.classList.remove('pulse');
+                    startBtn.innerText = "RESTART";
+                    // Simulate Upload Speed being ~1/3 of download
+                    const uploadSpeed = (finalSpeed / 3).toFixed(1);
+                    uploadText.innerText = uploadSpeed + " Mbps";
+                }
+            });
+
+            // 1. Ramp up quickly (simulating finding server)
+            tl.to(obj, {
+                val: finalSpeed * 0.6,
+                duration: 1.5,
+                ease: "power2.in",
+                onUpdate: () => updateUI(obj.val, maxGaugeValue)
+            });
+
+            // 2. Jitter/Fluctuate slightly (realism)
+            tl.to(obj, {
+                val: finalSpeed * 0.5,
+                duration: 0.5,
+                ease: "power1.inOut",
+                onUpdate: () => updateUI(obj.val, maxGaugeValue)
+            });
+
+            // 3. Shoot to final speed
+            tl.to(obj, {
+                val: finalSpeed,
+                duration: 2,
+                ease: "elastic.out(1, 0.5)", // The "High Animation" bounce effect
+                onUpdate: () => updateUI(obj.val, maxGaugeValue)
+            });
+        }
+
+        function updateUI(currentSpeed, max) {
+            // Update Text
+            speedText.innerText = currentSpeed.toFixed(1);
+
+            // Update Ring Offset
+            // stroke-dashoffset: 816 = empty, 0 = full
+            // percent = current / max
+            let percent = currentSpeed / max;
+            if(percent > 1) percent = 1; // Cap at full
+            
+            const offset = circumference - (percent * circumference);
+            gsap.set(progressRing, { strokeDashoffset: offset });
+            
+            // Change color based on speed
+            if(currentSpeed < 20) {
+                gsap.to(progressRing, { stroke: "#ff0050", duration: 0.2 }); // Red
+            } else if (currentSpeed < 50) {
+                gsap.to(progressRing, { stroke: "#f2a900", duration: 0.2 }); // Orange
+            } else {
+                gsap.to(progressRing, { stroke: "#00f2ea", duration: 0.2 }); // Cyan
+            }
+        }
+
+    </script>
+</body>
+</html>

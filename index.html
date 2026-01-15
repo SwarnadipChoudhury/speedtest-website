@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ultimate Internet Speed Test</title>
+
+<style>
+body{
+    margin:0;
+    font-family:system-ui,Segoe UI;
+    background:radial-gradient(circle at top,#0f2027,#000);
+    color:white;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    height:100vh;
+}
+.card{
+    width:95%;
+    max-width:450px;
+    padding:25px;
+    border-radius:24px;
+    background:rgba(255,255,255,0.06);
+    backdrop-filter:blur(15px);
+    box-shadow:0 0 50px rgba(0,255,255,.35);
+    text-align:center;
+}
+h2{margin:10px 0}
+.speed{
+    font-size:40px;
+    font-weight:700;
+}
+.progress{
+    height:8px;
+    background:rgba(255,255,255,.15);
+    border-radius:10px;
+    overflow:hidden;
+    margin:10px 0 20px;
+}
+.fill{
+    height:100%;
+    width:0%;
+    background:linear-gradient(90deg,#00f2ff,#0077ff);
+    transition:.3s;
+}
+button{
+    width:100%;
+    padding:14px;
+    font-size:18px;
+    border:none;
+    border-radius:50px;
+    cursor:pointer;
+    background:linear-gradient(90deg,#00f2ff,#0077ff);
+    color:white;
+}
+button:disabled{opacity:.6}
+
+/* SPEEDOMETER */
+.meter{
+    width:220px;
+    height:110px;
+    margin:10px auto;
+    border-radius:110px 110px 0 0;
+    border:6px solid rgba(255,255,255,.15);
+    border-bottom:none;
+    position:relative;
+}
+.needle{
+    width:4px;
+    height:90px;
+    background:#00f2ff;
+    position:absolute;
+    bottom:0;
+    left:50%;
+    transform-origin:bottom;
+    transform:rotate(-90deg);
+    transition:.3s;
+}
+
+/* RESULT */
+.result{
+    display:none;
+    margin-top:15px;
+    padding:15px;
+    border-radius:18px;
+    background:rgba(0,0,0,.45);
+}
+.result div{margin:6px 0}
+small{color:#aaa}
+</style>
+</head>
+
+<body>
+
+<div class="card">
+    <h2 id="phase">Speed Test</h2>
+
+    <div class="meter">
+        <div class="needle" id="needle"></div>
+    </div>
+
+    <div class="speed" id="speed">0 Mbps</div>
+
+    <div class="progress">
+        <div class="fill" id="fill"></div>
+    </div>
+
+    <button id="btn" onclick="startTest()">START TEST</button>
+
+    <div class="result" id="result">
+        <div>⬇ Download: <b id="dRes"></b> Mbps</div>
+        <div>⬆ Upload: <b id="uRes"></b> Mbps</div>
+        <div>📡 Ping: <b id="pRes"></b> ms</div>
+        <div>📊 Jitter: <b id="jRes"></b> ms</div>
+    </div>
+
+    <p><small>10s Download → 10s Upload → Final Result</small></p>
+</div>
+
+<script>
+const TEST_TIME = 10000;
+const DOWN_URL = "https://speed.cloudflare.com/__down?bytes=2000000";
+
+const speedEl = document.getElementById("speed");
+const fill = document.getElementById("fill");
+const needle = document.getElementById("needle");
+
+function updateGauge(speed){
+    const max = 100; // 100 Mbps scale
+    const deg = Math.min(speed/max*180,180)-90;
+    needle.style.transform = `rotate(${deg}deg)`;
+}
+
+function calc(bytes, sec){
+    return (bytes*8/(sec*1024*1024));
+}
+
+async function pingTest(){
+    let pings=[];
+    for(let i=0;i<5;i++){
+        const t0=performance.now();
+        await fetch("https://www.google.com/favicon.ico",{cache:"no-store",mode:"no-cors"});
+        pings.push(performance.now()-t0);
+    }
+    const avg=pings.reduce((a,b)=>a+b)/pings.length;
+    const jitter=Math.max(...pings)-Math.min(...pings);
+    return {avg:avg.toFixed(1), jitter:jitter.toFixed(1)};
+}
+
+async function runDownload(){
+    let total=0, start=performance.now();
+    while(performance.now()-start<TEST_TIME){
+        const r=await fetch(DOWN_URL,{cache:"no-store"});
+        const b=await r.arrayBuffer();
+        total+=b.byteLength;
+        const s=calc(total,(performance.now()-start)/1000);
+        speedEl.innerText=s.toFixed(2)+" Mbps";
+        updateGauge(s);
+        fill.style.width=Math.min((performance.now()-start)/TEST_TIME*100,100)+"%";
+    }
+    return calc(total,TEST_TIME/1000).toFixed(2);
+}
+
+async function runUpload(){
+    let total=0,start=performance.now();
+    while(performance.now()-start<TEST_TIME){
+        const data=new Uint8Array(2000000);
+        await fetch("https://httpbin.org/post",{method:"POST",body:data});
+        total+=data.length;
+        const s=calc(total,(performance.now()-start)/1000);
+        speedEl.innerText=s.toFixed(2)+" Mbps";
+        updateGauge(s);
+        fill.style.width=Math.min((performance.now()-start)/TEST_TIME*100,100)+"%";
+    }
+    return calc(total,TEST_TIME/1000).toFixed(2);
+}
+
+async function startTest(){
+    btn.disabled=true;
+    result.style.display="none";
+
+    const ping=await pingTest();
+
+    phase.innerText="Downloading…";
+    fill.style.width="0%";
+    const down=await runDownload();
+
+    phase.innerText="Uploading…";
+    fill.style.width="0%";
+    const up=await runUpload();
+
+    phase.innerText="Result";
+    dRes.innerText=down;
+    uRes.innerText=up;
+    pRes.innerText=ping.avg;
+    jRes.innerText=ping.jitter;
+
+    result.style.display="block";
+    btn.disabled=false;
+}
+</script>
+
+</body>
+</html>
+
